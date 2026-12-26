@@ -1088,7 +1088,7 @@ namespace zlp {
         zldsp::fft::createPeriodicHanning(std::span{window1_.data(), window1_.size()},
                                           2.f / static_cast<float>(fft_size_));
         const auto v_window2_scale = hn::Set(d, static_cast<float>(fft_size_) / 3.f);
-        const auto v_bypass_scale = hn::Set(d, static_cast<float>(fft_size_ * fft_size_) / 6.f);
+        const auto v_bypass_scale = hn::Set(d, static_cast<float>(fft_size_) * static_cast<float>(fft_size_) / 6.f);
         for (size_t i = 0; i < fft_size_; i += lanes) {
             const auto v_window1 = hn::Load(d, window1_.data() + i);
             const auto v_window2 = hn::Mul(v_window1, v_window2_scale);
