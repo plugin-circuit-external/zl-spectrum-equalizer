@@ -16,8 +16,8 @@ Tried by script in the kit's test page, in Chromium, WebKit and Firefox:
 - loading a state with the editor open, also while the host runs no audio
 
 The sound of the unchanged original with its own JUCE and of these sources with the kit's JUCE is identical to the bit in 678 renders:
-all resolutions, static and dynamic bands, sidechain connected, silent and missing, mono and stereo. So it is in 84 more from 44.1 to 192 kHz. `module.wasm` differs from the
-original on ARM by up to 0.000002, because WebAssembly has no fused multiply-add.
+all resolutions, static and dynamic bands, sidechain connected, silent and missing, mono and stereo. So it is in 294 more from 44.1 to 192 kHz. `module.wasm` differs from the
+original on ARM by up to 0.000007, because WebAssembly has no fused multiply-add.
 
 ## What doesn't
 
