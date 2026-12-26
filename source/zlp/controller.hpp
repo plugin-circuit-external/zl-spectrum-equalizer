@@ -280,6 +280,37 @@ namespace zlp {
             return tri_buffer_lock_;
         }
 
+        /** what an editor shows of the engine beside the dynamic responses, for an editor which runs with another instance */
+        struct DisplayValues {
+            double displayed_gain, lufs_diff;
+        };
+
+        DisplayValues getDisplayValues() const {
+            return {getDisplayedGain(), getLUFSMatcherDiff()};
+        }
+
+        void setDisplayValues(const DisplayValues& values) {
+            displayed_gain_.store(values.displayed_gain, std::memory_order::relaxed);
+            loudness_matcher_.setDiff(static_cast<float>(values.lufs_diff));
+        }
+
+        /** what an editor sets beside the parameters */
+        struct EditorControls {
+            float solo_gain;
+            uint32_t solo_whole_idx;
+            bool reset_solo_gain, loudness_match_on;
+        };
+
+        /** reset_solo_gain is true once after resetSoloGain(), if this instance doesn't process */
+        EditorControls takeEditorControls() {
+            return {
+                a_solo_gain_db_.load(std::memory_order::relaxed),
+                static_cast<uint32_t>(a_solo_whole_idx_.load(std::memory_order::relaxed)),
+                to_reset_solo_gain_.check(),
+                a_loudness_matcher_on_.load(std::memory_order::relaxed)
+            };
+        }
+
     private:
         enum class SideStatus {
             kNotRequired, kLR, kMS, kLRMS

@@ -11,7 +11,9 @@
 
 #include <numbers>
 
+#if !ZLSPECTRUMEQUALIZER_HEADLESS
 #include "PluginEditor.hpp"
+#endif
 
 namespace {
     juce::ValueTree copyWithType(const juce::ValueTree& source, const juce::Identifier& type) {
@@ -142,11 +144,19 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer,
 
 
 bool PluginProcessor::hasEditor() const {
+#if ZLSPECTRUMEQUALIZER_HEADLESS
+    return false;
+#else
     return true;
+#endif
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() {
+#if ZLSPECTRUMEQUALIZER_HEADLESS
+    return nullptr;
+#else
     return new PluginEditor(*this);
+#endif
 }
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& dest_data) {

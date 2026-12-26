@@ -77,6 +77,10 @@ namespace zldsp::loudness {
             return loudness_diff_.load(std::memory_order::relaxed);
         }
 
+        void setDiff(const FloatType diff) {
+            loudness_diff_.store(diff, std::memory_order::relaxed);
+        }
+
     private:
         LUFSMeter<FloatType> pre_loudness_meter_, post_loudness_meter_;
         std::atomic<FloatType> loudness_diff_{FloatType(0)};

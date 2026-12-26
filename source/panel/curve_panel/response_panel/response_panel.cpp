@@ -13,7 +13,7 @@ namespace zlpanel {
     ResponsePanel::ResponsePanel(PluginProcessor& p,
                                  zlgui::UIState& base,
                                  const multilingual::TooltipHelper& tooltip_helper) :
-        Thread("response"),
+        WorkerThread("response"),
         p_ref_(p), base_(base),
         gain_scale_(*p.parameters_.getRawParameterValue(zlp::PGainScale::kID)),
         single_panel_(p, base, message_not_off_indices_),
@@ -224,99 +224,92 @@ namespace zlpanel {
         dragger_panel_.updateSampleRate(sample_rate);
     }
 
-    void ResponsePanel::run() {
-        while (!threadShouldExit()) {
-            const auto flag = wait(-1);
-            juce::ignoreUnused(flag);
+    void ResponsePanel::runOnce() {
+        updateCurveParas();
+        if (threadShouldExit()) {
+            return;
+        }
+        if (!updateCurveMags()) {
+            return;
+        }
+        for (size_t band = 0; band < zlp::kBandNum; ++band) {
+            const auto to_update_target = to_update_target_y_flags_[band];
+            const auto to_update_base = to_update_base_y_flags_[band] || to_update_target;
+            if (!to_update_base) {
+                continue;
+            }
+            single_panel_.run(band, c_filter_status_[band],
+                              to_update_base,
+                              to_update_target,
+                              xs_, c_k_, c_b_,
+                              base_mags_[band], target_mags_[band],
+                              points_[band][0].load(std::memory_order::relaxed),
+                              points_[band][3].load(std::memory_order::relaxed),
+                              points_[band][4].load(std::memory_order::relaxed),
+                              ideal_[band].getParas().filter_type == zldsp::filter::kAllPass,
+                              ideal_[band].getParas().order == 1);
+            to_update_base_y_flags_[band] = false;
+            to_update_target_y_flags_[band] = false;
             if (threadShouldExit()) {
-                break;
+                return;
             }
-            updateCurveParas();
-            if (threadShouldExit()) {
-                break;
-            }
-            if (!updateCurveMags()) {
-                break;
-            }
-            for (size_t band = 0; band < zlp::kBandNum; ++band) {
-                const auto to_update_target = to_update_target_y_flags_[band];
-                const auto to_update_base = to_update_base_y_flags_[band] || to_update_target;
-                if (!to_update_base) {
-                    continue;
-                }
-                single_panel_.run(band, c_filter_status_[band],
-                                  to_update_base,
-                                  to_update_target,
-                                  xs_, c_k_, c_b_,
-                                  base_mags_[band], target_mags_[band],
-                                  points_[band][0].load(std::memory_order::relaxed),
-                                  points_[band][3].load(std::memory_order::relaxed),
-                                  points_[band][4].load(std::memory_order::relaxed),
-                                  ideal_[band].getParas().filter_type == zldsp::filter::kAllPass,
-                                  ideal_[band].getParas().order == 1);
-                to_update_base_y_flags_[band] = false;
-                to_update_target_y_flags_[band] = false;
-                if (threadShouldExit()) {
+        }
+        auto& tri_buffers = p_ref_.getController().getDynamicResponseTriBuffers();
+
+        for (size_t lr = 0; lr < 5; ++lr) {
+            bool channel_has_dynamic = false;
+            for (const auto band : on_lr_indices_[lr]) {
+                if (c_dynamic_ons_[band]) {
+                    channel_has_dynamic = true;
                     break;
                 }
             }
-            auto& tri_buffers = p_ref_.getController().getDynamicResponseTriBuffers();
-
-            for (size_t lr = 0; lr < 5; ++lr) {
-                bool channel_has_dynamic = false;
-                for (const auto band : on_lr_indices_[lr]) {
-                    if (c_dynamic_ons_[band]) {
-                        channel_has_dynamic = true;
-                        break;
-                    }
-                }
-                bool valid_size = false;
-                {
-                    const std::lock_guard lock(p_ref_.getController().getTriBufferLock());
-                    tri_buffers[lr].pull();
-                    const auto& shared_buffer = tri_buffers[lr].getReader();
-                    valid_size = (shared_buffer.delta.size() == ws_dsp_.size() && !ws_dsp_.empty());
-                    if (valid_size) {
-                        static constexpr float kLogToDB = 8.685889638065037f;
-                        std::fill(delta_dsp_.data(), delta_dsp_.data() + shared_buffer.dyn_start, 0.f);
-                        for (size_t i = shared_buffer.dyn_start; i < shared_buffer.dyn_end; ++i) {
-                            delta_dsp_[i] = shared_buffer.delta[i] * kLogToDB;
-                        }
-                        std::fill(delta_dsp_.data() + shared_buffer.dyn_end,
-                                  delta_dsp_.data() + delta_dsp_.size(), 0.f);
-                    }
-                }
+            bool valid_size = false;
+            {
+                const std::lock_guard lock(p_ref_.getController().getTriBufferLock());
+                tri_buffers[lr].pull();
+                const auto& shared_buffer = tri_buffers[lr].getReader();
+                valid_size = (shared_buffer.delta.size() == ws_dsp_.size() && !ws_dsp_.empty());
                 if (valid_size) {
-                    makima_.prepare(ws_dsp_.data(), delta_dsp_.data(), ws_dsp_.size());
-                    makima_.eval(ws_.data(), interpolated_deltas_[lr].data(), kNumPoints);
-                    std::fill(interpolated_deltas_[lr].begin() + first_beyond_nyquist_idx_,
-                              interpolated_deltas_[lr].end(), 0.f);
-                }
-
-                const bool should_update_sum = to_update_lr_flags_[lr] || (channel_has_dynamic);
-                if (should_update_sum && channel_has_dynamic && !ws_dsp_.empty()) {
-                    if (valid_size) {
-                        sum_panel_.run(lr, true, is_lr_not_off_flags_[lr],
-                                       on_lr_indices_[lr],
-                                       xs_, c_k_, c_b_,
-                                       dynamic_mags_,
-                                       std::span<const float>(interpolated_deltas_[lr]));
-                    } else {
-                        sum_panel_.run(lr, should_update_sum, is_lr_not_off_flags_[lr],
-                                       on_lr_indices_[lr],
-                                       xs_, c_k_, c_b_,
-                                       dynamic_mags_);
+                    static constexpr float kLogToDB = 8.685889638065037f;
+                    std::fill(delta_dsp_.data(), delta_dsp_.data() + shared_buffer.dyn_start, 0.f);
+                    for (size_t i = shared_buffer.dyn_start; i < shared_buffer.dyn_end; ++i) {
+                        delta_dsp_[i] = shared_buffer.delta[i] * kLogToDB;
                     }
+                    std::fill(delta_dsp_.data() + shared_buffer.dyn_end,
+                              delta_dsp_.data() + delta_dsp_.size(), 0.f);
+                }
+            }
+            if (valid_size) {
+                makima_.prepare(ws_dsp_.data(), delta_dsp_.data(), ws_dsp_.size());
+                makima_.eval(ws_.data(), interpolated_deltas_[lr].data(), kNumPoints);
+                std::fill(interpolated_deltas_[lr].begin() + first_beyond_nyquist_idx_,
+                          interpolated_deltas_[lr].end(), 0.f);
+            }
+
+            const bool should_update_sum = to_update_lr_flags_[lr] || (channel_has_dynamic);
+            if (should_update_sum && channel_has_dynamic && !ws_dsp_.empty()) {
+                if (valid_size) {
+                    sum_panel_.run(lr, true, is_lr_not_off_flags_[lr],
+                                   on_lr_indices_[lr],
+                                   xs_, c_k_, c_b_,
+                                   dynamic_mags_,
+                                   std::span<const float>(interpolated_deltas_[lr]));
                 } else {
                     sum_panel_.run(lr, should_update_sum, is_lr_not_off_flags_[lr],
                                    on_lr_indices_[lr],
                                    xs_, c_k_, c_b_,
                                    dynamic_mags_);
                 }
-                to_update_lr_flags_[lr] = false;
-                if (threadShouldExit()) {
-                    break;
-                }
+            } else {
+                sum_panel_.run(lr, should_update_sum, is_lr_not_off_flags_[lr],
+                               on_lr_indices_[lr],
+                               xs_, c_k_, c_b_,
+                               dynamic_mags_);
+            }
+            to_update_lr_flags_[lr] = false;
+            if (threadShouldExit()) {
+                return;
             }
         }
     }

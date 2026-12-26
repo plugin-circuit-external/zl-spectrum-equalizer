@@ -16,11 +16,12 @@
 #include "dragger_panel/dragger_panel.hpp"
 #include "solo_panel.hpp"
 #include "../../../chore/thread/notifier.hpp"
+#include "../../../chore/thread/worker_thread.hpp"
 #include "../../../dsp/interpolation/seq_makima.hpp"
 
 namespace zlpanel {
     class ResponsePanel final : public juce::Component,
-                                public juce::Thread,
+                                public zlchore::thread::WorkerThread,
                                 private juce::AudioProcessorValueTreeState::Listener {
     public:
         explicit ResponsePanel(PluginProcessor& p, zlgui::UIState& base,
@@ -40,7 +41,7 @@ namespace zlpanel {
 
         void updateSampleRate(double sample_rate);
 
-        void run() override;
+        void runOnce() override;
 
         bool getDraggedBandValues(const juce::Component* component, double& frequency, float& gain);
 

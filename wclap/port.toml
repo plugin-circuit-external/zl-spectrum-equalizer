@@ -1,0 +1,40 @@
+title = "ZL Spectrum Equalizer"
+description = "Spectral equalizer with 24 bands, each of them dynamic for every frequency on its own if wanted."
+authors = ["zsliu98"]
+license = "AGPL-3.0-only"
+homepage = "https://github.com/ZL-Audio/ZLSpectrumEqualizer"
+
+[upstream]
+repository = "https://github.com/ZL-Audio/ZLSpectrumEqualizer"
+commit = "aff94453c2587064252ce28743d5c5f68a1f6595"
+changes = "Built for WebAssembly, with the editor as a separate web module. The logos of ZL Audio and of the plugin, which aren't under its licence, are replaced by its name."
+
+# The panels' text, ASCII only
+[[component]]
+name = "Inter"
+kind = "font"
+license = "OFL-1.1"
+url = "https://github.com/rsms/inter"
+copyright = ["Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)"]
+paths = ["assets/font/Inter-Subset-Medium.ttf"]
+notice = ["licenses/inter_OFL.md"]
+
+# What Inter's subset doesn't have: the translated tooltips, Latin, Greek and Cyrillic. Not every character of a preset's name
+[[component]]
+name = "Noto Sans SC"
+kind = "font"
+license = "OFL-1.1"
+url = "https://github.com/notofonts/noto-cjk"
+copyright = ["© 2014-2021 Adobe (http://www.adobe.com/)."]
+paths = ["wclap/fonts/NotoSansSC-Medium-Subset.otf"]
+notice = ["wclap/fonts/LICENSE.txt"]
+
+# The README credits them, without saying which icons
+[[component]]
+name = "Material Symbols"
+kind = "artwork"
+license = "Apache-2.0"
+url = "https://github.com/google/material-design-icons"
+copyright = ["Google"]
+paths = ["assets/icons"]
+notice = ["licenses/material-design-icons_LICENSE.txt"]
